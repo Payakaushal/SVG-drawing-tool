@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Interactive SVG Drawing Tool</title>
+<style>
+  :root{
+    --bg:#0f1724; --panel:#0b1220; --muted:#94a3b8; --accent:#38bdf8; --card:#0b1220;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%; margin:0; font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+  body{
+    display:flex; align-items:center; justify-content:center;
+    background: linear-gradient(180deg,#071021 0%, #07182a 100%);
+    color: #e6eef8; padding:20px;
+  }
+
+  .app {
+    width:100%; max-width:1100px; min-height:560px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:12px; padding:12px; display:grid; grid-template-columns: 280px 1fr; gap:12px;
+    box-shadow: 0 10px 30px rgba(2,6,23,0.6), inset 0 1px 0 rgba(255,255,255,0.02);
+    border: 1px solid rgba(255,255,255,0.03);
+  }
+
+  /* Left panel */
+  .panel {
+    padding:14px; background: rgba(255,255,255,0.02); border-radius:10px;
+    display:flex; flex-direction:column; gap:12px;
+  }
+  .title { font-weight:600; font-size:18px; margin-bottom:2px; }
+  .muted { color:var(--muted); font-size:13px; margin-bottom:6px; }
+  .controls { display:flex; flex-direction:column; gap:8px; }
+
+  label { font-size:13px; color:#cfe7fb; }
+  select, input[type="color"], input[type="range"], button {
+    appearance:none; -webkit-appearance:none;
+    background:transparent; border:1px solid rgba(255,255,255,0.06);
+    color:inherit; padding:8px 10px; border-radius:8px; font-size:14px;
+  }
+
+  .row { display:flex; gap:8px; align-items:center; }
+  .btn {
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border:1px solid rgba(255,255,255,0.04);
+    padding:8px 10px; border-radius:8px; cursor:pointer;
+  }
+  .btn.secondary { opacity:0.85; }
+  .btn.warn { background:#b91c1c; color:white; border-color:rgba(0,0,0,0.25); }
+
+  .tool-list { display:flex; gap:8px; flex-wrap:wrap; }
+  .tool {
+    padding:8px 10px; border-radius:8px; cursor:pointer; border:1px solid rgba(255,255,255,0.03);
+  }
+  .tool.active { outline: 2px solid var(--accent); }
+
+  /* Canvas area */
+  .canvas-wrap {
+    border-radius:10px; overflow:hidden; position:relative;
+    background: linear-gradient(180deg,#071429,#071726);
+    display:flex; flex-direction:column;
+  }
+  .toolbar {
+    display:flex; gap:8px; align-items:center; padding:10px; background: rgba(2,6,23,0.6);
+    border-bottom:1px solid rgba(255,255,255,0.02);
+  }
+  .svg-area { flex:1; position:relative; display:flex; align-items:stretch; }
+  svg { width:100%; height:100%; display:block; touch-action:none; background: linear-gradient(180deg,#0b1220,#07121a);}
+  .hint { position:absolute; right:12px; bottom:12px; background: rgba(0,0,0,0.35); padding:6px 10px; border-radius:8px; color:var(--muted); font-size:12px; }
+
+  .bottombar { display:flex; gap:10px; align-items:center; padding:10px; border-top:1px solid rgba(255,255,255,0.02); background: rgba(0,0,0,0.2); }
+  .meta { color:var(--muted); font-size:13px; margin-left:auto; }
+
+  /* small responsiveness */
+  @media (max-width:880px){
+    .app { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <div class="app" id="app">
+    <div class="panel">
+      <div>
+        <div class="title">SVG Drawing Tool</div>
+        <div class="muted">Draw shapes, lines or freehand. Undo, clear, and export.</div>
+      </div>
+
+      <div class="controls">
+        <div>
+          <label>Tool</label>
+          <div class="tool-list" id="tools">
+            <div class="tool active" data-tool="pen">✍️ Pen</div>
+            <div class="tool" data-tool="line">📏 Line</div>
+            <div class="tool" data-tool="rect">▭ Rect</div>
+            <div class="tool" data-tool="circle">⚪ Circle</div>
+            <div class="tool" data-tool="select">🔁 Select (move)</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1">
+            <label>Stroke color</label>
+            <input id="strokeColor" type="color" value="#38bdf8" />
+          </div>
+          <div style="width:120px">
+            <label>Stroke width</label>
+            <input id="strokeWidth" type="range" min="1" max="20" value="3" />
+          </div>
+        </div>
+
+        <div>
+          <label>Fill (for shapes)</label>
+          <div class="row">
+            <input id="fillColor" type="color" value="#00000000" />
+            <button class="btn secondary" id="toggleFill">Toggle Filled</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <button class="btn" id="undoBtn">↶ Undo</button>
+          <button class="btn" id="clearBtn">🗑️ Clear</button>
+        </div>
+
+        <div class="row">
+          <button class="btn" id="exportSvg">⬇️ Export SVG</button>
+          <button class="btn" id="exportPng">⬇️ Export PNG</button>
+        </div>
+
+        <div class="muted" style="margin-top:8px">Shortcuts: <strong>z</strong>=undo, <strong>c</strong>=clear, <strong>s</strong>=save</div>
+      </div>
+    </div>
+
+    <div class="canvas-wrap">
+      <div class="toolbar">
+        <div class="muted">Drawing Area</div>
+        <div class="meta" id="meta">Tool: Pen • Color: #38bdf8 • Width: 3</div>
+      </div>
+
+      <div class="svg-area" id="svgArea">
+        <svg id="svgRoot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <style>.guide{stroke:rgba(255,255,255,0.08);stroke-width:1;stroke-dasharray:4 4}</style>
+          </defs>
+          <!-- background grid/guide -->
+          <rect width="100%" height="100%" fill="transparent"></rect>
+          <g id="drawingGroup"></g>
+        </svg>
+
+        <div class="hint">Mouse/touch to draw · Pinch/drag to move on small screens</div>
+      </div>
+
+      <div class="bottombar">
+        <div class="muted">SVG coordinates map to viewBox(1000×700). Resize window — drawing scales.</div>
+        <div class="meta" id="count">Shapes: 0</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* --------------------------
+   Interactive SVG Drawing Tool
+   --------------------------
+   Tools: pen (freehand), line, rect, circle, select
+   Supports mouse & touch, undo/clear/export
+*/
+
+const svg = document.getElementById('svgRoot');
+const drawingGroup = document.getElementById('drawingGroup');
+const toolsEl = document.getElementById('tools');
+const meta = document.getElementById('meta');
+const count = document.getElementById('count');
+
+let tool = 'pen';
+let drawing = false;
+let currentEl = null;
+let start = {x:0,y:0};
+let strokeColor = document.getElementById('strokeColor').value;
+let strokeWidth = Number(document.getElementById('strokeWidth').value);
+let fillColor = document.getElementById('fillColor').value;
+let fillEnabled = false;
+
+const undoStack = [];
+
+// Helpers: convert client coords to SVG viewBox coords
+function clientToSvgPoint(clientX, clientY) {
+  const pt = svg.createSVGPoint();
+  pt.x = clientX; pt.y = clientY;
+  const ctm = svg.getScreenCTM().inverse();
+  const sp = pt.matrixTransform(ctm);
+  return { x: sp.x, y: sp.y };
+}
+
+// Update UI meta
+function updateMeta() {
+  meta.textContent = `Tool: ${tool.charAt(0).toUpperCase()+tool.slice(1)} • Color: ${strokeColor} • Width: ${strokeWidth} ${fillEnabled? '• Filled':' '}`;
+  count.textContent = `Shapes: ${drawingGroup.children.length}`;
+}
+
+// Tool selection
+toolsEl.addEventListener('click', (e) => {
+  const t = e.target.closest('.tool');
+  if (!t) return;
+  [...toolsEl.querySelectorAll('.tool')].forEach(el => el.classList.remove('active'));
+  t.classList.add('active');
+  tool = t.dataset.tool;
+  updateMeta();
+});
+
+// control bindings
+document.getElementById('strokeColor').addEventListener('input', (e)=>{ strokeColor=e.target.value; updateMeta(); });
+document.getElementById('strokeWidth').addEventListener('input', (e)=>{ strokeWidth = Number(e.target.value); updateMeta(); });
+document.getElementById('fillColor').addEventListener('input', (e)=>{ fillColor = e.target.value; updateMeta(); });
+document.getElementById('toggleFill').addEventListener('click', ()=>{ fillEnabled = !fillEnabled; updateMeta(); });
+
+document.getElementById('undoBtn').addEventListener('click', undo);
+document.getElementById('clearBtn').addEventListener('click', clearAll);
+
+document.getElementById('exportSvg').addEventListener('click', exportSVG);
+document.getElementById('exportPng').addEventListener('click', exportPNG);
+
+// Undo/clear
+function undo(){
+  const el = undoStack.pop();
+  if (el && el.parentNode === drawingGroup) drawingGroup.removeChild(el);
+  updateMeta();
+}
+function clearAll(){
+  while (drawingGroup.firstChild) drawingGroup.removeChild(drawingGroup.firstChild);
+  undoStack.length = 0;
+  updateMeta();
+}
+
+// drawing logic for each tool
+function beginDraw(pt){
+  start = pt;
+  drawing = true;
+
+  if (tool === 'pen') {
+    // create path and start a stroke
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    const d = `M ${pt.x} ${pt.y}`;
+    path.setAttribute('d', d);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', strokeColor);
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    path.setAttribute('s
